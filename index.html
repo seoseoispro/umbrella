@@ -40,6 +40,7 @@ video{width:100%;border-radius:12px;background:#000;display:none;margin-top:10px
 .hist div{font-size:.8rem;color:var(--sub)}
 .hist .o{color:var(--out)}.hist .i{color:var(--in)}
 .more{font-size:.78rem;color:var(--accent)}
+.mini{margin-top:6px;padding:5px 12px;border-radius:8px;border:1px solid var(--accent);background:transparent;color:var(--accent);font:inherit;font-size:.82rem;font-weight:600}
 .empty{color:var(--sub);text-align:center;padding:18px 0}
 .stats{display:flex;gap:10px;margin-bottom:12px}
 .stats div{flex:1;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
@@ -96,6 +97,13 @@ video{width:100%;border-radius:12px;background:#000;display:none;margin-top:10px
     <input type="text" id="pin" autocomplete="off">
     <div class="row"><button class="btn" id="save">저장하고 연결</button></div>
     <p class="meta">이 설정은 이 기기의 브라우저에 저장됩니다. 기기마다 한 번씩 입력해 주세요.</p>
+  </div>
+  <div class="card">
+    <b>우산 미리 등록</b>
+    <p class="meta">바코드를 스캔하지 않고 우산을 '보관 중' 상태로 등록합니다. 번호 하나, 쉼표로 여러 개, 또는 범위로 입력하세요.</p>
+    <input type="text" id="addTxt" autocomplete="off" placeholder="예: U001-U080 또는 U005, U010">
+    <div class="row"><button class="btn" id="addBtn">등록</button></div>
+    <p class="meta" id="addMsg"></p>
   </div>
   <div class="card">
     <b>데이터 초기화</b>
@@ -203,18 +211,38 @@ function render(){
     it.status==="in"?nIn++:nOut++;
     h+='<li class="item" data-c="'+esc(it.code)+'"><div><b>'+esc(it.code)+'</b>'
       +'<div class="meta">'+(it.status==="out"?(it.who?esc(it.who)+" · ":"")+fmt(it.ts)+"부터 대여 중":"지금 보관 중 · "+fmt(it.ts)+" 반납")+'</div>'
-      +histHtml(it,!!expanded[it.code])+'</div><span class="tag '+it.status+'">'+(it.status==="out"?"대여 중":"보관 중")+'</span></li>';
+      +histHtml(it,!!expanded[it.code])+'<button class="mini" data-set="'+(it.status==="out"?"in":"out")+'" data-c="'+esc(it.code)+'">'+(it.status==="out"?"반납 처리":"대여 중으로 표시")+'</button></div><span class="tag '+it.status+'">'+(it.status==="out"?"대여 중":"보관 중")+'</span></li>';
   });
-  $("items").innerHTML=h||'<li class="empty">아직 등록된 우산이 없습니다. 바코드를 스캔하면 자동으로 등록됩니다.</li>';
+  $("items").innerHTML=h||'<li class="empty" style="display:block">아직 등록된 우산이 없습니다.<br><button class="btn" data-seed="1" style="margin-top:12px;width:100%;flex:none">U001–U080 한 번에 등록</button></li>';
   $("nIn").textContent=nIn;$("nOut").textContent=nOut;
   var all=[];arr.forEach(function(it){(it.hist||[]).forEach(function(e){all.push({c:it.code,e:e})})});
   all.sort(function(a,b){return b.e.t-a.e.t});
   $("logList").innerHTML=all.slice(0,100).map(function(x){return '<li><div><b>'+esc(x.c)+'</b><div class="meta">'+(x.e.w?esc(x.e.w)+" · ":"")+fmt(x.e.t)+'</div></div><span class="tag '+x.e.a+'">'+(x.e.a==="out"?"대여":"반납")+'</span></li>'}).join("")||'<li class="empty">기록이 없습니다.</li>';
 }
 $("items").addEventListener("click",function(e){
-  var li=e.target.closest&&e.target.closest("li.item");if(!li)return;
+  var t=e.target;if(!t.closest)return;
+  if(t.closest("[data-seed]")){addCodes(parseCodes("U001-U080"),function(m){setSync(m,false)});return}
+  var sb=t.closest("button[data-set]");
+  if(sb){setStatus(sb.getAttribute("data-c"),sb.getAttribute("data-set"));return}
+  var li=t.closest("li.item");if(!li)return;
   var c=li.getAttribute("data-c");expanded[c]=!expanded[c];render();
 });
+async function setStatus(code,status){
+  var url=cfgUrl();if(!url)return;
+  var backup=items[code];if(!backup||backup.status===status)return;
+  var now=Date.now(),shownWho=status==="in"?(backup.who||""):"",oldHist=backup.hist||[];
+  items[code]={code:code,status:status,who:"",ts:now,hist:[{a:status,w:shownWho,t:now}].concat(oldHist).slice(0,10)};
+  render();pending++;
+  try{
+    var r=await fetch(url,{method:"POST",body:JSON.stringify({action:"set",code:code,status:status,pin:getPin()})});
+    var d=await r.json();
+    if(d.error)throw new Error(d.error);
+    var u=d.umbrella,en=d.entry;
+    items[code]={code:u.code,status:u.status,who:u.who,ts:u.ts,hist:(en?[{a:en.a,w:en.w,t:en.t}]:[]).concat(oldHist).slice(0,10)};
+    render();
+  }catch(e){items[code]=backup;render();setSync("상태를 바꾸지 못했습니다. 다시 시도해 주세요.",true)}
+  pending--;
+}
 
 /* ---------- ui ---------- */
 document.querySelectorAll(".tabs button").forEach(function(b){b.onclick=function(){setTab(b.dataset.t)}});
@@ -227,6 +255,35 @@ $("save").onclick=function(){
   ls("um-pin",$("pin").value.trim());
   setSync("연결 중…",false);refresh();setTab("scan");
 };
+
+/* ---------- manual add ---------- */
+function parseCodes(t){
+  var out=[],seen={},bad=false;
+  t.split(/[,\s]+/).filter(Boolean).forEach(function(p){
+    var m=p.match(/^([^\d]*)(\d+)[-~]([^\d]*)(\d+)$/);
+    if(m){
+      var a=+m[2],b=+m[4],w=m[2].length;
+      if(m[3]&&m[3]!==m[1]||b<a||b-a>299){bad=true;return}
+      for(var i=a;i<=b;i++){var c=m[1]+String(i).padStart(w,"0");if(!seen[c]){seen[c]=1;out.push(c)}}
+    }else if(!seen[p]){seen[p]=1;out.push(p)}
+  });
+  return (bad||!out.length||out.length>300)?null:out;
+}
+async function addCodes(codes,say){
+  var url=cfgUrl();
+  if(!codes){say("형식을 확인해 주세요. 예: U001-U080 또는 U005, U010 (한 번에 300개까지)");return}
+  if(!url){say("먼저 Apps Script 주소를 입력해 주세요.");return}
+  say("등록 중…");
+  try{
+    var r=await fetch(url,{method:"POST",body:JSON.stringify({action:"add",codes:codes,pin:getPin()})});
+    var d=await r.json();
+    if(d.error){say(d.error==="pin"?"PIN이 맞지 않습니다.":"실패: "+d.error);return}
+    apply(d);
+    say(d.added+"개 등록했습니다."+(d.skipped?" ("+d.skipped+"개는 이미 있어서 건너뜀)":""));
+  }catch(e){say("서버에 연결하지 못했습니다. 다시 시도해 주세요.")}
+}
+$("addTxt").value="U001-U080";
+$("addBtn").onclick=function(){addCodes(parseCodes($("addTxt").value),function(t){$("addMsg").textContent=t})};
 
 /* ---------- reset ---------- */
 var armed={};
