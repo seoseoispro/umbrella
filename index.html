@@ -41,6 +41,21 @@ video{width:100%;border-radius:12px;background:#000;display:none;margin-top:10px
 .hist .o{color:var(--out)}.hist .i{color:var(--in)}
 .more{font-size:.78rem;color:var(--accent)}
 .mini{margin-top:6px;padding:5px 12px;border-radius:8px;border:1px solid var(--accent);background:transparent;color:var(--accent);font:inherit;font-size:.82rem;font-weight:600}
+.mgbar{display:flex;gap:8px;padding:12px}
+.mgbar input[type=text]{flex:1;padding:8px 10px;font-size:.9rem;border-width:1px}
+.mgbar select{padding:8px;font:inherit;font-size:.9rem;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.tblwrap{overflow-x:auto;max-height:65vh;overflow-y:auto}
+#mgTable{width:100%;border-collapse:collapse;font-size:.85rem}
+#mgTable th{position:sticky;top:0;background:var(--accent);color:#fff;text-align:left;padding:8px;font-weight:600;white-space:nowrap}
+#mgTable td{border-top:1px solid var(--line);padding:4px 6px}
+#mgTable tr:nth-child(even) td{background:rgba(127,127,127,.07)}
+#mgTable tr.o td{background:var(--outbg)}
+#mgTable td.c{font-weight:700;white-space:nowrap}
+#mgTable td.t{color:var(--sub);white-space:nowrap;font-size:.78rem}
+#mgTable select,#mgTable input[type=text]{width:100%;padding:6px;font:inherit;font-size:.85rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+#mgTable input:disabled{opacity:.35}
+.x{border:0;background:transparent;color:var(--sub);font-size:1rem;padding:4px 8px;border-radius:6px}
+.x.armed{background:var(--out);color:#fff;font-size:.78rem;white-space:nowrap}
 .empty{color:var(--sub);text-align:center;padding:18px 0}
 .stats{display:flex;gap:10px;margin-bottom:12px}
 .stats div{flex:1;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
@@ -55,6 +70,7 @@ video{width:100%;border-radius:12px;background:#000;display:none;margin-top:10px
 <div class="tabs" role="tablist">
   <button role="tab" aria-selected="true" data-t="scan">스캔</button>
   <button role="tab" aria-selected="false" data-t="status">우산 현황</button>
+  <button role="tab" aria-selected="false" data-t="manage">관리</button>
   <button role="tab" aria-selected="false" data-t="log">전체 기록</button>
   <button role="tab" aria-selected="false" data-t="settings">설정</button>
 </div>
@@ -84,6 +100,29 @@ video{width:100%;border-radius:12px;background:#000;display:none;margin-top:10px
   <div class="card"><ul class="list" id="items"></ul></div>
 </section>
 
+<section id="manage" hidden>
+  <div class="card">
+    <b>우산 추가</b>
+    <p class="meta">스캔으로는 등록되지 않습니다. 여기서 먼저 등록해 주세요. 번호 하나, 쉼표로 여러 개, 또는 범위(U001-U080)로 입력할 수 있어요.</p>
+    <input type="text" id="addTxt" autocomplete="off" placeholder="예: U001-U080 또는 U005, U010">
+    <div class="row"><button class="btn" id="addBtn">등록</button></div>
+    <p class="meta" id="addMsg"></p>
+  </div>
+  <div class="card" style="padding:0;overflow:hidden">
+    <div class="mgbar">
+      <input type="text" id="mgFilter" autocomplete="off" placeholder="번호·이름 검색">
+      <select id="mgState"><option value="all">전체</option><option value="out">대여 중</option><option value="in">보관 중</option></select>
+    </div>
+    <div class="tblwrap">
+      <table id="mgTable">
+        <thead><tr><th>번호</th><th>상태</th><th>빌린 사람</th><th>변경 시각</th><th></th></tr></thead>
+        <tbody id="mgBody"></tbody>
+      </table>
+    </div>
+    <p class="meta" id="mgCount" style="padding:8px 12px;margin:0"></p>
+  </div>
+</section>
+
 <section id="log" hidden>
   <div class="card"><ul class="list" id="logList"></ul></div>
 </section>
@@ -97,13 +136,6 @@ video{width:100%;border-radius:12px;background:#000;display:none;margin-top:10px
     <input type="text" id="pin" autocomplete="off">
     <div class="row"><button class="btn" id="save">저장하고 연결</button></div>
     <p class="meta">이 설정은 이 기기의 브라우저에 저장됩니다. 기기마다 한 번씩 입력해 주세요.</p>
-  </div>
-  <div class="card">
-    <b>우산 미리 등록</b>
-    <p class="meta">바코드를 스캔하지 않고 우산을 '보관 중' 상태로 등록합니다. 번호 하나, 쉼표로 여러 개, 또는 범위로 입력하세요.</p>
-    <input type="text" id="addTxt" autocomplete="off" placeholder="예: U001-U080 또는 U005, U010">
-    <div class="row"><button class="btn" id="addBtn">등록</button></div>
-    <p class="meta" id="addMsg"></p>
   </div>
   <div class="card">
     <b>데이터 초기화</b>
@@ -121,7 +153,7 @@ video{width:100%;border-radius:12px;background:#000;display:none;margin-top:10px
 (function(){
 // 주소를 파일에 미리 넣어 두면 기기마다 입력할 필요가 없습니다. 예: var API_URL="https://script.google.com/macros/s/XXXX/exec";
 var API_URL="https://script.google.com/macros/s/AKfycbyTl0lnkOiEBs0ONYwhpHLk7zIYfDIW9dkxFY1tZvKKQh4qZvjRJdyErfJBXKiYOxKd/exec";
-var items={}, expanded={}, pending=0;
+var items={}, expanded={}, pending=0, loaded=false, mgFilter="", mgState="all", delArmed=null, mgDirty=false;
 function $(i){return document.getElementById(i)}
 function ls(k,v){try{if(v===undefined)return localStorage.getItem(k)||"";localStorage.setItem(k,v)}catch(e){return ""}}
 function cfgUrl(){return API_URL||ls("um-url")}
@@ -134,7 +166,7 @@ function setSync(t,warn){var s=$("sync");s.textContent=t;s.className=warn?"warn"
 function show(cls,html){var r=$("result");r.className=cls;r.innerHTML=html}
 function setTab(t){
   document.querySelectorAll(".tabs button").forEach(function(x){x.setAttribute("aria-selected",x.dataset.t===t)});
-  ["scan","status","log","settings"].forEach(function(n){$(n).hidden=(n!==t)});
+  ["scan","status","manage","log","settings"].forEach(function(n){$(n).hidden=(n!==t)});
   if(t==="scan")$("code").focus();
 }
 
@@ -146,7 +178,7 @@ function apply(d){
   d.umbrellas.forEach(function(u){m[u.code]={code:u.code,status:u.status,who:u.who,ts:u.ts,hist:[]}});
   d.log.forEach(function(e){var it=m[e.c];if(it)it.hist.unshift({a:e.a,w:e.w,t:e.t})});
   Object.keys(m).forEach(function(c){m[c].hist=m[c].hist.slice(0,10)});
-  items=m;render();
+  items=m;loaded=true;render();
   setSync("구글 시트와 동기화 중 · 마지막 갱신 "+fmt(Date.now()).split(" ")[1],false);
   return true;
 }
@@ -169,6 +201,10 @@ async function handle(code){
   if(!url){setTab("settings");setSync("먼저 Apps Script 주소를 입력해 주세요.",true);return}
   var who=$("who").value.trim(),now=Date.now();
   var backup=items[code],isNew=!backup;
+  if(!backup&&loaded){
+    show("","<b>등록되지 않은 바코드</b><span>"+esc(code)+" · 관리 탭에서 먼저 우산을 등록해 주세요.</span>");beep(220);
+    $("code").value="";$("code").focus();return;
+  }
   var a=(!backup||backup.status==="in")?"out":"in";
   var shownWho=a==="out"?who:(backup.who||"");
   var oldHist=backup?(backup.hist||[]):[];
@@ -188,7 +224,9 @@ async function handle(code){
   }catch(e){
     if(backup)items[code]=backup;else delete items[code];
     render();
-    show("","<b>저장 안 됨</b><span>"+(String(e.message)==="pin"?"PIN이 맞지 않습니다.":"서버에 닿지 않았습니다. 인터넷을 확인하고 다시 스캔해 주세요.")+"</span>");
+    var em=String(e.message);
+    if(em==="unknown")show("","<b>등록되지 않은 바코드</b><span>"+esc(code)+" · 관리 탭에서 먼저 우산을 등록해 주세요.</span>");
+    else show("","<b>저장 안 됨</b><span>"+(em==="pin"?"PIN이 맞지 않습니다.":"서버에 닿지 않았습니다. 인터넷을 확인하고 다시 스캔해 주세요.")+"</span>");
   }
   pending--;
 }
@@ -214,7 +252,7 @@ function render(){
       +histHtml(it,!!expanded[it.code])+'<button class="mini" data-set="'+(it.status==="out"?"in":"out")+'" data-c="'+esc(it.code)+'">'+(it.status==="out"?"반납 처리":"대여 중으로 표시")+'</button></div><span class="tag '+it.status+'">'+(it.status==="out"?"대여 중":"보관 중")+'</span></li>';
   });
   $("items").innerHTML=h||'<li class="empty" style="display:block">아직 등록된 우산이 없습니다.<br><button class="btn" data-seed="1" style="margin-top:12px;width:100%;flex:none">U001–U080 한 번에 등록</button></li>';
-  $("nIn").textContent=nIn;$("nOut").textContent=nOut;
+  $("nIn").textContent=nIn;$("nOut").textContent=nOut;renderMg();
   var all=[];arr.forEach(function(it){(it.hist||[]).forEach(function(e){all.push({c:it.code,e:e})})});
   all.sort(function(a,b){return b.e.t-a.e.t});
   $("logList").innerHTML=all.slice(0,100).map(function(x){return '<li><div><b>'+esc(x.c)+'</b><div class="meta">'+(x.e.w?esc(x.e.w)+" · ":"")+fmt(x.e.t)+'</div></div><span class="tag '+x.e.a+'">'+(x.e.a==="out"?"대여":"반납")+'</span></li>'}).join("")||'<li class="empty">기록이 없습니다.</li>';
@@ -227,22 +265,78 @@ $("items").addEventListener("click",function(e){
   var li=t.closest("li.item");if(!li)return;
   var c=li.getAttribute("data-c");expanded[c]=!expanded[c];render();
 });
-async function setStatus(code,status){
+function setStatus(code,status){return updateUmb(code,{status:status})}
+async function updateUmb(code,patch){
   var url=cfgUrl();if(!url)return;
-  var backup=items[code];if(!backup||backup.status===status)return;
-  var now=Date.now(),shownWho=status==="in"?(backup.who||""):"",oldHist=backup.hist||[];
-  items[code]={code:code,status:status,who:"",ts:now,hist:[{a:status,w:shownWho,t:now}].concat(oldHist).slice(0,10)};
+  var backup=items[code];if(!backup)return;
+  var now=Date.now(),st=patch.status||backup.status,changed=st!==backup.status;
+  var who=patch.who!==undefined?patch.who:(changed?"":(backup.who||""));
+  if(st==="in")who="";
+  var shown=changed?(st==="in"?(backup.who||""):who):"";
+  var oldHist=backup.hist||[];
+  items[code]={code:code,status:st,who:who,ts:changed?now:backup.ts,hist:changed?[{a:st,w:shown,t:now}].concat(oldHist).slice(0,10):oldHist};
   render();pending++;
   try{
-    var r=await fetch(url,{method:"POST",body:JSON.stringify({action:"set",code:code,status:status,pin:getPin()})});
+    var r=await fetch(url,{method:"POST",body:JSON.stringify({action:"update",code:code,status:patch.status,who:patch.who,pin:getPin()})});
     var d=await r.json();
     if(d.error)throw new Error(d.error);
     var u=d.umbrella,en=d.entry;
     items[code]={code:u.code,status:u.status,who:u.who,ts:u.ts,hist:(en?[{a:en.a,w:en.w,t:en.t}]:[]).concat(oldHist).slice(0,10)};
     render();
-  }catch(e){items[code]=backup;render();setSync("상태를 바꾸지 못했습니다. 다시 시도해 주세요.",true)}
+  }catch(e){items[code]=backup;render();setSync("변경하지 못했습니다. 다시 시도해 주세요.",true)}
   pending--;
 }
+async function removeUmb(code){
+  var url=cfgUrl();if(!url)return;
+  var backup=items[code];if(!backup)return;
+  delete items[code];render();pending++;
+  try{
+    var r=await fetch(url,{method:"POST",body:JSON.stringify({action:"remove",code:code,pin:getPin()})});
+    var d=await r.json();
+    if(d.error)throw new Error(d.error);
+  }catch(e){items[code]=backup;render();setSync("삭제하지 못했습니다. 다시 시도해 주세요.",true)}
+  pending--;
+}
+
+/* ---------- manage table ---------- */
+function renderMg(){
+  var ae=document.activeElement;
+  if(ae&&ae.tagName==="INPUT"&&ae.closest&&ae.closest("#mgBody")){mgDirty=true;return}
+  mgDirty=false;
+  var all=Object.keys(items).map(function(c){return items[c]});
+  var q=mgFilter.toLowerCase();
+  var arr=all.filter(function(it){
+    if(mgState!=="all"&&it.status!==mgState)return false;
+    return !q||String(it.code).toLowerCase().indexOf(q)>=0||String(it.who||"").toLowerCase().indexOf(q)>=0;
+  });
+  arr.sort(function(a,b){return String(a.code).localeCompare(String(b.code),"ko",{numeric:true})});
+  var h="";
+  arr.forEach(function(it){
+    var c=esc(it.code),armed=delArmed===it.code;
+    h+='<tr class="'+(it.status==="out"?"o":"")+'"><td class="c">'+c+'</td>'
+      +'<td><select data-st="'+c+'"><option value="in"'+(it.status==="in"?" selected":"")+'>보관 중</option><option value="out"'+(it.status==="out"?" selected":"")+'>대여 중</option></select></td>'
+      +'<td><input type="text" data-who="'+c+'" value="'+esc(it.who||"")+'" placeholder="-" autocomplete="off"'+(it.status==="in"?" disabled":"")+'></td>'
+      +'<td class="t">'+(it.ts?fmt(it.ts):"")+'</td>'
+      +'<td><button class="x'+(armed?" armed":"")+'" data-del="'+c+'">'+(armed?"삭제?":"✕")+'</button></td></tr>';
+  });
+  $("mgBody").innerHTML=h||'<tr><td colspan="5" class="empty">표시할 우산이 없습니다.</td></tr>';
+  $("mgCount").textContent=arr.length+"개 표시 · 전체 "+all.length+"개";
+}
+$("mgFilter").oninput=function(){mgFilter=this.value.trim();renderMg()};
+$("mgState").onchange=function(){mgState=this.value;renderMg()};
+$("mgBody").addEventListener("change",function(e){
+  var t=e.target;
+  if(t.hasAttribute("data-st"))updateUmb(t.getAttribute("data-st"),{status:t.value});
+  else if(t.hasAttribute("data-who"))updateUmb(t.getAttribute("data-who"),{who:t.value.trim()});
+});
+$("mgBody").addEventListener("keydown",function(e){if(e.key==="Enter"&&e.target.tagName==="INPUT")e.target.blur()});
+$("mgBody").addEventListener("focusout",function(){setTimeout(function(){if(mgDirty)renderMg()},60)});
+$("mgBody").addEventListener("click",function(e){
+  var b=e.target.closest&&e.target.closest("button[data-del]");if(!b)return;
+  var c=b.getAttribute("data-del");
+  if(delArmed!==c){delArmed=c;renderMg();setTimeout(function(){if(delArmed===c){delArmed=null;renderMg()}},3000);return}
+  delArmed=null;removeUmb(c);
+});
 
 /* ---------- ui ---------- */
 document.querySelectorAll(".tabs button").forEach(function(b){b.onclick=function(){setTab(b.dataset.t)}});
