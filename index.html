@@ -97,6 +97,14 @@ video{width:100%;border-radius:12px;background:#000;display:none;margin-top:10px
     <div class="row"><button class="btn" id="save">저장하고 연결</button></div>
     <p class="meta">이 설정은 이 기기의 브라우저에 저장됩니다. 기기마다 한 번씩 입력해 주세요.</p>
   </div>
+  <div class="card">
+    <b>데이터 초기화</b>
+    <p class="meta">모든 기기가 함께 쓰는 목록이 지워지고, 되돌릴 수 없습니다. 버튼을 두 번 눌러야 실행됩니다.</p>
+    <div class="row"><button class="btn ghost" id="resetLog">기록만 지우기</button></div>
+    <p class="meta">대여 이력만 지웁니다. 지금 대여 중인 우산은 그대로 남습니다.</p>
+    <div class="row"><button class="btn ghost" id="resetAll">우산 목록까지 모두 지우기</button></div>
+    <p class="meta" id="resetMsg"></p>
+  </div>
 </section>
 </main>
 
@@ -203,6 +211,26 @@ $("save").onclick=function(){
   ls("um-pin",$("pin").value.trim());
   setSync("연결 중…",false);refresh();setTab("scan");
 };
+
+/* ---------- reset ---------- */
+var armed={};
+function wireReset(id,mode,label){
+  var b=$(id);
+  b.onclick=async function(){
+    if(!armed[id]){armed[id]=setTimeout(function(){armed[id]=null;b.textContent=label},4000);b.textContent="한 번 더 누르면 삭제됩니다";return}
+    clearTimeout(armed[id]);armed[id]=null;b.textContent="지우는 중…";
+    var m=$("resetMsg");
+    try{
+      var r=await fetch(cfgUrl(),{method:"POST",body:JSON.stringify({action:"reset",mode:mode,pin:getPin()})});
+      var d=await r.json();
+      if(d.error){m.textContent=d.error==="pin"?"PIN이 맞지 않습니다.":"실패: "+d.error}
+      else{apply(d);m.textContent=(mode==="all"?"우산 목록과 기록을":"기록을")+" 모두 지웠습니다."}
+    }catch(e){m.textContent="서버에 연결하지 못했습니다. 다시 시도해 주세요."}
+    b.textContent=label;
+  };
+}
+wireReset("resetLog","log","기록만 지우기");
+wireReset("resetAll","all","우산 목록까지 모두 지우기");
 
 /* ---------- camera ---------- */
 var stream=null,timer=null,zr=null,last="",lastT=0;
